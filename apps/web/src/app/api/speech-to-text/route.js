@@ -6,9 +6,14 @@ export async function POST(request) {
       return Response.json({ error: 'Audio URL is required' }, { status: 400 });
     }
 
-    // For this demo, we'll use OpenAI's Whisper API via ChatGPT integration
-    // In a real implementation, you'd use a dedicated speech-to-text service
-    
+    // Check if OpenAI API key is configured
+    if (!process.env.OPENAI_API_KEY || process.env.OPENAI_API_KEY === 'your-openai-api-key-here') {
+      console.error('OpenAI API key not configured');
+      return Response.json({
+        error: 'OpenAI API key not configured. Please add your OPENAI_API_KEY to the .env file.'
+      }, { status: 500 });
+    }
+
     // Download the audio file
     const audioResponse = await fetch(audioUrl);
     if (!audioResponse.ok) {
@@ -16,6 +21,12 @@ export async function POST(request) {
     }
 
     const audioBuffer = await audioResponse.arrayBuffer();
+
+    // Check if audio file has content
+    if (audioBuffer.byteLength === 0) {
+      throw new Error('Audio file is empty');
+    }
+
     const audioBlob = new Blob([audioBuffer], { type: 'audio/m4a' });
 
     // Create FormData for Whisper API
@@ -36,16 +47,20 @@ export async function POST(request) {
     if (!whisperResponse.ok) {
       const errorData = await whisperResponse.text();
       console.error('Whisper API error:', errorData);
-      
-      // Fallback: Return a mock transcription for demo purposes
+
       return Response.json({
-        text: "This is a demo transcription. Please configure OpenAI API key for real speech recognition.",
-        confidence: 0.8,
-        language: language
-      });
+        error: `Whisper API error: ${errorData}`
+      }, { status: whisperResponse.status });
     }
 
     const transcription = await whisperResponse.json();
+
+    // Check if transcription has text
+    if (!transcription.text || transcription.text.trim() === '') {
+      return Response.json({
+        error: 'No speech detected in audio'
+      }, { status: 400 });
+    }
 
     return Response.json({
       text: transcription.text,
@@ -55,12 +70,9 @@ export async function POST(request) {
 
   } catch (error) {
     console.error('Speech-to-text error:', error);
-    
-    // Return a fallback response for demo purposes
+
     return Response.json({
-      text: "Demo: This is sample transcribed text. Configure your speech recognition service for real functionality.",
-      confidence: 0.5,
-      language: 'en'
-    });
+      error: error.message || 'Failed to process audio'
+    }, { status: 500 });
   }
 }

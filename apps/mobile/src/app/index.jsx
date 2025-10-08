@@ -111,6 +111,12 @@ export default function SpeechCaptionApp() {
 
         const data = await response.json();
 
+        // Handle API errors
+        if (data.error) {
+          Alert.alert("Speech Recognition Error", data.error);
+          return;
+        }
+
         if (data.text && data.text.trim()) {
           const originalText = data.text.trim();
           setCurrentOriginal(originalText);
@@ -174,42 +180,32 @@ export default function SpeechCaptionApp() {
   const startRecording = async () => {
     try {
       await recorder.prepareToRecordAsync();
-      recorder.record();
+      await recorder.record();
       setIsRecording(true);
       setCaptions([]);
       setCurrentOriginal("");
       setCurrentSimplified("");
       setCurrentHindi("");
-
-      // Process audio in chunks every 3 seconds for real-time captions
-      recordingIntervalRef.current = setInterval(async () => {
-        if (recorder.uri) {
-          await processAudioChunk(recorder.uri);
-        }
-      }, 3000);
     } catch (error) {
       console.error("Error starting recording:", error);
-      Alert.alert("Error", "Failed to start recording");
+      Alert.alert("Error", "Failed to start recording: " + error.message);
     }
   };
 
   const stopRecording = async () => {
     try {
-      await recorder.stop();
+      const recording = await recorder.stop();
       setIsRecording(false);
 
-      if (recordingIntervalRef.current) {
-        clearInterval(recordingIntervalRef.current);
-        recordingIntervalRef.current = null;
-      }
-
-      // Process final audio chunk
-      if (recorder.uri) {
-        await processAudioChunk(recorder.uri);
+      // Process the recorded audio
+      if (recording?.uri) {
+        await processAudioChunk(recording.uri);
+      } else {
+        Alert.alert("Error", "No audio recorded");
       }
     } catch (error) {
       console.error("Error stopping recording:", error);
-      Alert.alert("Error", "Failed to stop recording");
+      Alert.alert("Error", "Failed to stop recording: " + error.message);
     }
   };
 
